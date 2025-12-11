@@ -19,76 +19,82 @@ const gameOver = ref(false);
 let engine, render, runner;
 let blockSize = 30;
 let activePiece = null;
-let allPieces = [];
+let allBlocks = [];
 
 // Dimensões do mapa
 const MAP_WIDTH = 600;
 const MAP_HEIGHT = 800;
 
-// Zona de controle para movimentação inicial da peça
-const CONTROL_ZONE = { x: 150, y: 0, width: 300, height: 200 };
-
-// Plataforma física (como um cubo/base)
+// Plataforma física (base da torre)
 const PLATFORM_WIDTH = 200;
 const PLATFORM_HEIGHT = 40;
-const PLATFORM_X = MAP_WIDTH/2;
+const PLATFORM_X = MAP_WIDTH / 2;
 const PLATFORM_Y = 500;
 
-// Zona de perigo (abaixo da plataforma, alcançável pelas laterais)
-const DANGER_ZONE_Y = PLATFORM_Y + PLATFORM_HEIGHT/2;
+// Zona de perigo (abaixo da plataforma)
+const DANGER_ZONE_OFFSET = 50;
+const DANGER_ZONE_Y = PLATFORM_Y + PLATFORM_HEIGHT / 2 + DANGER_ZONE_OFFSET;
 
+// Offset da câmera vertical
+let cameraOffsetY = 0;
+
+// Tetraminós clássicos (I, O, T, S, Z, J, L)
 const shapes = [
-  [[0,0],[1,0],[0,1],[1,1]],   // quadrado
-  [[0,0],[1,0],[2,0],[3,0]],   // linha
-  [[0,0],[0,1],[1,1],[2,1]],   // L
-  [[2,0],[0,1],[1,1],[2,1]],   // J invertido
-  [[1,0],[2,0],[0,1],[1,1]]    // S
+  [[0,0],[1,0],[2,0],[3,0]], // I
+  [[0,0],[1,0],[0,1],[1,1]], // O
+  [[1,0],[0,1],[1,1],[2,1]], // T
+  [[1,0],[2,0],[0,1],[1,1]], // S
+  [[0,0],[1,0],[1,1],[2,1]], // Z
+  [[0,0],[0,1],[1,1],[2,1]], // J
+  [[2,0],[0,1],[1,1],[2,1]]  // L
 ];
 
-function randomShape() {
+// Cria uma peça composta
+function spawnPiece() {
   const shape = shapes[Math.floor(Math.random() * shapes.length)];
-  return shape.map(([x,y]) => ({
-    x: x*blockSize + CONTROL_ZONE.x + CONTROL_ZONE.width/2 - blockSize,
-    y: y*blockSize + CONTROL_ZONE.y
-  }));
-}
+  const startX = MAP_WIDTH/2 - blockSize;
+  const startY = 50;
 
-function addShapeToWorld(shape) {
-  const bodies = shape.map(({x,y}) => {
-    return Matter.Bodies.rectangle(x, y, blockSize, blockSize, {
-      restitution: 0,
-      friction: 0.9,
-      frictionStatic: 0.8,
-      frictionAir: 0.05,
-      density: 0.003
-    });
+  const parts = shape.map(([x, y]) => {
+    return Matter.Bodies.rectangle(
+      startX + x*blockSize,
+      startY + y*blockSize,
+      blockSize,
+      blockSize,
+      {
+        restitution: 0,
+        friction: 0.9,
+        frictionStatic: 0.8,
+        frictionAir: 0.05,
+        density: 0.003
+      }
+    );
   });
 
-  const compound = Matter.Body.create({ parts: bodies });
+  const compound = Matter.Body.create({
+    parts: parts,
+    friction: 0.9,
+    frictionStatic: 0.8,
+    frictionAir: 0.05
+  });
+
   Matter.World.add(engine.world, compound);
-
   activePiece = compound;
-  allPieces.push(compound);
-}
-
-function dropNewPiece() {
-  if (!gameOver.value) {
-    addShapeToWorld(randomShape());
-    score.value += 10;
-  }
+  allBlocks.push(...parts);
+  score.value += 10;
 }
 
 function setup() {
   engine = Matter.Engine.create();
-  engine.world.gravity.y = 1.2;
+  engine.world.gravity.y = 0.5; // queda mais lenta
 
   // Limites do mapa
-  const leftWall = Matter.Bodies.rectangle(-25, MAP_HEIGHT/2, 50, MAP_HEIGHT, { isStatic: true });
-  const rightWall = Matter.Bodies.rectangle(MAP_WIDTH+25, MAP_HEIGHT/2, 50, MAP_HEIGHT, { isStatic: true });
+  const leftWall = Matter.Bodies.rectangle(-25, MAP_HEIGHT/2, 50, MAP_HEIGHT*10, { isStatic: true });
+  const rightWall = Matter.Bodies.rectangle(MAP_WIDTH+25, MAP_HEIGHT/2, 50, MAP_HEIGHT*10, { isStatic: true });
   const ground = Matter.Bodies.rectangle(MAP_WIDTH/2, MAP_HEIGHT+25, MAP_WIDTH, 50, { isStatic: true });
   Matter.World.add(engine.world, [leftWall, rightWall, ground]);
 
-  // Plataforma física (cubo/base da torre)
+  // Plataforma física
   const platform = Matter.Bodies.rectangle(PLATFORM_X, PLATFORM_Y, PLATFORM_WIDTH, PLATFORM_HEIGHT, {
     isStatic: true,
     render: { fillStyle: "#555" }
@@ -105,90 +111,69 @@ function setup() {
   Matter.Runner.run(runner, engine);
   Matter.Render.run(render);
 
-  dropNewPiece();
+  spawnPiece();
 
-  // Evento de colisão para spawn da próxima peça
-  Matter.Events.on(engine, "collisionStart", (event) => {
-    const pairs = event.pairs;
-    pairs.forEach(pair => {
-      if (!activePiece || gameOver.value) return;
-
-      const activeBlocks = activePiece.parts;
-      const collided = activeBlocks.some(block =>
-        (pair.bodyA === block && pair.bodyB !== activePiece && !activePiece.parts.includes(pair.bodyB)) ||
-        (pair.bodyB === block && pair.bodyA !== activePiece && !activePiece.parts.includes(pair.bodyA))
-      );
-
-      if (collided) {
-        Matter.Body.setVelocity(activePiece, { x: 0, y: 0 });
-        Matter.Body.setAngularVelocity(activePiece, 0);
-        Matter.Body.setStatic(activePiece, false);
-        activePiece = null;
-        dropNewPiece();
-      }
-    });
-  });
-
-  // Verifica se algum bloco caiu na zona de perigo (abaixo da plataforma)
+  // Evento de atualização
   Matter.Events.on(engine, "afterUpdate", () => {
     if (gameOver.value) return;
-    allPieces.forEach(piece => {
-      piece.parts.forEach(block => {
-        if (block.position.y > DANGER_ZONE_Y) {
-          gameOver.value = true;
-        }
-      });
+
+    // Checa se algum bloco atingiu a zona de perigo
+    allBlocks.forEach(block => {
+      if (block.position.y > DANGER_ZONE_Y) {
+        gameOver.value = true;
+      }
     });
+
+    // Checa se a peça ativa parou
+    if (activePiece) {
+      const vel = activePiece.velocity;
+      const stopped = Math.abs(vel.x) < 0.1 && Math.abs(vel.y) < 0.1;
+      if (stopped) {
+        activePiece = null;
+        spawnPiece();
+      }
+
+      // Scroll vertical
+      const topY = Math.min(...activePiece.parts.slice(1).map(b => b.position.y));
+      if (topY - cameraOffsetY < 200) {
+        cameraOffsetY -= 5;
+      }
+    }
   });
 
-  // Desenho da zona de controle, zona de perigo e plataforma
+  // Desenho da zona de perigo visual
   Matter.Events.on(render, "afterRender", () => {
     const ctx = render.context;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.translate(0, cameraOffsetY);
 
-    // Zona de controle (verde)
-    ctx.fillStyle = "rgba(0,255,0,0.2)";
-    ctx.fillRect(CONTROL_ZONE.x, CONTROL_ZONE.y, CONTROL_ZONE.width, CONTROL_ZONE.height);
-
-    // Zona de perigo (vermelho) - parte visível abaixo da plataforma
     ctx.fillStyle = "rgba(255,0,0,0.2)";
-    ctx.fillRect(0, DANGER_ZONE_Y, MAP_WIDTH, MAP_HEIGHT - DANGER_ZONE_Y);
+    ctx.fillRect(0, DANGER_ZONE_Y, MAP_WIDTH, MAP_HEIGHT*10);
 
-    // Plataforma (visual sobreposta, opcional)
+    // Plataforma visual
     ctx.fillStyle = "#555";
     ctx.fillRect(PLATFORM_X - PLATFORM_WIDTH/2, PLATFORM_Y - PLATFORM_HEIGHT/2, PLATFORM_WIDTH, PLATFORM_HEIGHT);
   });
 }
 
-// Controles do jogador dentro da zona de controle
+// Controles aplicados ao corpo composto
 function keyPress(e) {
   if (!activePiece || gameOver.value) return;
 
-  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
-    e.preventDefault(); // bloqueia scroll
+  if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)) {
+    e.preventDefault();
   }
 
-  const move = { x: 0, y: 0, rotate: 0 };
-  if (e.key === "ArrowLeft") move.x = -blockSize;
-  if (e.key === "ArrowRight") move.x = blockSize;
-  if (e.key === "ArrowDown") move.y = blockSize;
-  if (e.key === "ArrowUp") move.rotate = Math.PI/2;
+  let dx = 0, dy = 0;
+  let rotate = 0;
 
-  const futurePositions = activePiece.parts.map(p => ({
-    x: p.position.x + move.x,
-    y: p.position.y + move.y
-  }));
+  if (e.key === "ArrowLeft") dx = -blockSize;
+  if (e.key === "ArrowRight") dx = blockSize;
+  if (e.key === "ArrowDown") dy = blockSize;
+  if (e.key === "ArrowUp") rotate = Math.PI/2;
 
-  const insideZone = futurePositions.every(p =>
-    p.x >= CONTROL_ZONE.x &&
-    p.x <= CONTROL_ZONE.x + CONTROL_ZONE.width &&
-    p.y >= CONTROL_ZONE.y &&
-    p.y <= CONTROL_ZONE.y + CONTROL_ZONE.height
-  );
-
-  if (insideZone) {
-    if (move.x !== 0 || move.y !== 0) Matter.Body.translate(activePiece, { x: move.x, y: move.y });
-    if (move.rotate !== 0) Matter.Body.rotate(activePiece, move.rotate);
-  }
+  if (dx !== 0 || dy !== 0) Matter.Body.translate(activePiece, {x: dx, y: dy});
+  if (rotate !== 0) Matter.Body.rotate(activePiece, rotate);
 }
 
 onMounted(() => {
