@@ -8,12 +8,12 @@
 
     <div class="jogos-container">
       <router-link to="/jogo-snake" class="card-jogo">
-        <h2>🐍 Snake Game</h2>
+        <h2> Snake Game</h2>
         <p>Versão clássica do jogo da cobrinha.</p>
       </router-link>
 
       <router-link to="/jogo-tetris" class="card-jogo">
-        <h2>🧱 Tetris</h2>
+        <h2> Tetris</h2>
         <p>Organize blocos e marque o máximo de pontos.</p>
       </router-link>
     </div>

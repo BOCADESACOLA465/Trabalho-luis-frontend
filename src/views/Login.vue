@@ -1,24 +1,27 @@
 <template>
   <div class="login-page">
-    <h1>Login</h1>
 
-    <form @submit.prevent="login">
-      <input v-model="form.email" type="email" placeholder="Email" required />
-      <input v-model="form.password" type="password" placeholder="Senha" required />
+    <div class="login-box crt">
+      <h1 class="titulo">Login</h1>
 
-      <button type="submit">Entrar</button>
-    </form>
+      <form @submit.prevent="login">
+        <input v-model="form.email" type="email" placeholder="Email" required />
+        <input v-model="form.password" type="password" placeholder="Senha" required />
 
-    <p v-if="mensagem" class="mensagem">{{ mensagem }}</p>
+        <button type="submit" class="btn pixel">Entrar</button>
+      </form>
 
-    <p class="cadastro-link">
-      Ainda não tem uma conta?
-      <router-link to="/cadastro">Cadastre-se aqui</router-link>
-    </p>
-    
-    <p>
-  <router-link to="/forgot-password">Esqueci minha senha</router-link>
-</p>
+      <p v-if="mensagem" class="mensagem">{{ mensagem }}</p>
+
+      <p class="cadastro-link">
+        Ainda não tem uma conta?
+        <router-link to="/cadastro">Cadastre-se aqui</router-link>
+      </p>
+
+      <p class="forgot">
+        <router-link to="/forgot-password">Esqueci minha senha</router-link>
+      </p>
+    </div>
 
   </div>
 </template>
@@ -26,31 +29,28 @@
 <script>
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import api from '../services/api'; // sua instância axios configurada
+import api from '../services/api';
 
 export default {
   name: 'Login',
   setup() {
     const router = useRouter();
-    const form = ref({ email: '', senha: '' });
+    const form = ref({ email: '', password: '' }); // 🔹 Usar "password" conforme backend
     const mensagem = ref('');
 
     const login = async () => {
       try {
         const response = await api.post('/auth/login', form.value);
 
-        // Salva token no localStorage
         localStorage.setItem('token', response.data.token);
-
-        // Redireciona para Principal.vue
         router.push('/principal');
       } catch (error) {
-        if (error.response && error.response.data && error.response.data.message) {
+        if (error.response?.data?.message) {
           mensagem.value = error.response.data.message;
         } else {
           mensagem.value = 'Erro ao efetuar login.';
         }
-        console.error(error);
+        console.error('Erro no login:', error);
       }
     };
 
@@ -60,62 +60,177 @@ export default {
 </script>
 
 <style scoped>
+/* ----- FUNDO DA PÁGINA COM BLUR ----- */
 .login-page {
-  max-width: 400px;
-  margin: 2rem auto;
-  padding: 2rem;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  background-color: #f9f9f9;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  padding: 20px;
+
+  position: relative;
+  overflow: hidden;
 }
 
-h1 {
+/* Imagem + blur */
+.login-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  background-image: url('/img/fundo1.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+
+  filter: blur(6px);
+  transform: scale(1.05);
+  z-index: 0;
+}
+
+/* Camada escura */
+.login-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 1;
+}
+
+/* ----- CAIXA ----- */
+.login-box {
+  position: relative;
+  z-index: 2;
+
+  background: rgba(17, 17, 17, 0.75);
+  padding: 40px;
+  width: 100%;
+  max-width: 450px;
+  border-radius: 12px;
+  border: 3px solid #333;
+  box-shadow: 8px 8px 0 #000, inset -3px -3px 0 #444;
+
+  backdrop-filter: blur(3px);
+  animation: fadeIn 0.7s ease;
+
   text-align: center;
-  margin-bottom: 1rem;
 }
 
+/* ----- EFEITO CRT ----- */
+.crt {
+  position: relative;
+  overflow: hidden;
+}
+
+.crt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255,255,255,0.05) 0px,
+    rgba(255,255,255,0.05) 1px,
+    rgba(0,0,0,0) 2px
+  );
+  z-index: 3;
+  pointer-events: none;
+}
+
+.crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, rgba(0,0,0,0.3) 70%);
+  mix-blend-mode: overlay;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* ----- TÍTULO ----- */
+.titulo {
+  font-family: 'PressStart', 'Arial Black', sans-serif;
+  font-size: 22px;
+  color: #ff6600;
+  text-shadow: 2px 2px 0 #000;
+  margin-bottom: 20px;
+}
+
+/* ----- INPUTS ----- */
 input {
-  display: block;
   width: 100%;
-  margin-bottom: 1rem;
-  padding: 0.5rem;
-  border-radius: 4px;
-  border: 1px solid #ccc;
+  padding: 12px;
+  margin-bottom: 15px;
+  border-radius: 8px;
+  border: 2px solid #444;
+  background: #1a1a1a;
+  color: #ffcc00;
+  font-family: 'PressStart', sans-serif;
+  font-size: 12px;
+  box-shadow: inset -3px -3px 0 #333;
 }
 
-button {
+/* ----- BOTÃO RETRÔ ----- */
+.btn {
   width: 100%;
-  padding: 0.6rem;
-  border: none;
-  border-radius: 4px;
-  background-color: #4CAF50;
-  color: white;
-  font-size: 1rem;
+  padding: 15px;
   cursor: pointer;
+
+  border-radius: 8px;
+  border: 2px solid #444;
+  background: #222;
+  color: #ffcc00;
+
+  font-family: 'PressStart', 'Arial Black', sans-serif;
+  font-size: 14px;
+
+  box-shadow: 4px 4px 0 #000;
+  transition: 0.2s;
 }
 
-button:hover {
-  background-color: #45a049;
+.pixel:hover {
+  transform: translateY(-4px);
+  background: #ff6600;
+  color: #111;
+  border-color: #ffcc00;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.5);
 }
 
+/* ----- MENSAGEM DE ERRO ----- */
 .mensagem {
   margin-top: 1rem;
-  text-align: center;
-  color: #d9534f;
+  color: #ff4444;
+  font-family: 'PressStart', sans-serif;
+  font-size: 12px;
 }
 
-.cadastro-link {
-  font-size: medium;
-  margin-top: 1rem;
-  text-align: center;
+/* ----- LINKS ----- */
+.cadastro-link,
+.forgot {
+  margin-top: 15px;
+  color: #ffcc00;
+  font-family: 'PressStart', sans-serif;
+  font-size: 12px;
 }
 
-.cadastro-link a {
-  color: #007BFF;
+a {
+  color: #ff6600;
   text-decoration: none;
 }
 
-.cadastro-link a:hover {
+a:hover {
   text-decoration: underline;
+}
+
+/* ----- ANIMAÇÃO ----- */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 </style>
